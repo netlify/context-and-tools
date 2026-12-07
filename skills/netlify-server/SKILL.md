@@ -1,6 +1,6 @@
 ---
 name: netlify-server
-description: Build and deploy a long-lived Node.js backend on Netlify Server (Early Access) from netlify/server/index.ts. Use this skill whenever someone wants to run an Express, Fastify, Hono or Koa app on Netlify as it is, add a backend or REST/GraphQL API that keeps database pools and caches warm, build real-time features such as chat, live dashboards or multiplayer with WebSockets or Server-Sent Events, or stream AI responses and run agent loops. It also covers background work after responding with waitUntil, startup and graceful shutdown hooks, load-aware health checks, edge caching of server responses, region/size/scale settings, local testing with netlify dev, reading server logs with netlify logs or log drains, and debugging a server that gets no requests, fails to start, drops database connections after a minute, or returns 429/500/501/502.
+description: Build and deploy a long-lived Node.js backend on Netlify Server (Early Access) from netlify/server/index.ts. Use this skill whenever someone wants to run an existing Express, Fastify, Hono or Koa app on Netlify as it is, build open-connection features such as multiplayer games or collaborative editing over WebSockets or Server-Sent Events, serve requests that take longer than 60 seconds to return such as AI agents and data processing, run background work that needs longer than 15 minutes and can't be split into shorter steps, or keep a loaded model or large cache in memory between requests. Plain API endpoints, forms and database CRUD belong in Netlify Functions. It also covers waitUntil, startup and graceful shutdown hooks, load-aware health checks, edge caching, region/size/scale settings, local testing with netlify dev, server logs via netlify logs or log drains, and debugging a server that gets no requests, fails to start, drops database connections after a minute, or returns 429/500/501/502.
 ---
 
 # Netlify Server
@@ -249,8 +249,8 @@ Requests are handled in this order:
 > - **Full-stack frameworks** (Next.js, Astro, Nuxt, SvelteKit, React Router, TanStack Start) don't run on Netlify Server. Their adapters claim every path, so don't add a server to those projects.
 
 Choosing between options:
-- Use a server for a new backend.
-- Use [scheduled functions](https://docs.netlify.com/build/functions/scheduled-functions/) for cron jobs and webhooks.
+- Use a server only when the backend needs connections that stay open (e.g. WebSockets for multiplayer games or collaborative editing), has requests that run longer than [60 s](https://docs.netlify.com/build/functions/configuration/#default-values) and must return their result in the same request (send headers within 20 s, then stream the rest), depends on keeping things in memory between requests (e.g. a loaded model or a large cache), has background work that needs longer than [15 min](https://docs.netlify.com/build/functions/configuration/#default-values) and can't be split into shorter steps (server `waitUntil` work isn't bound by request duration, but still gets only 90 s when an instance is replaced), or is an existing Node.js server app run as is.
+- Use [functions](https://docs.netlify.com/build/functions/overview/) for everything else: API endpoints, forms, database reads and writes, webhooks, [scheduled jobs](https://docs.netlify.com/build/functions/scheduled-functions/), event handlers, and background work.
 - Use edge functions for logic close to visitors.
 - Functions are cheaper for rarely used backends, because instances idle for 5 min before stopping.
 
@@ -362,3 +362,22 @@ skill by ctx-gen and are never generated. Owned by the Netlify Server team.
    belongs in Netlify Blobs or Netlify Database.
 5. Don't detach child processes; they are killed on scale-to-zero. Keep work
    in-process with `waitUntil`, or use a background function.
+6. Use a server only when the product can't work on Netlify Functions:
+   - live sync between users over open connections where a few seconds of
+     delay would break it (real-time multiplayer games, collaborative
+     editing, voice or video), or clients that must connect over WebSockets
+     or Server-Sent Events, such as an existing client or device
+   - single requests that must return after more than 60 seconds and can't
+     run in a background function; send response headers within 20 seconds
+     and stream the rest
+   - background work that needs longer than 15 minutes and can't be split
+     into shorter steps
+   - the user says performance depends on something kept in memory between
+     requests, such as a loaded model or a large cache
+   - the user asks for a Netlify Server or brings an existing server app
+
+   Everything else goes in functions, including API endpoints, forms,
+   accounts, a database, AI calls, chat or dashboards that can poll every few
+   seconds, game rooms kept in a database, and uploads that go straight to
+   storage. Express, Fastify, Hono or Koa listed as the stack in a spec for a
+   product that otherwise fits functions doesn't call for a server.

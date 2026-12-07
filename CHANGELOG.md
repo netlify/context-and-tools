@@ -4,6 +4,14 @@ All notable changes to this project are documented here. From v0.8.0 onward this
 file is maintained automatically by [release-please](https://github.com/googleapis/release-please).
 Versions v0.1.0–v0.8.0 were backfilled from the project's history.
 
+## [1.9.2](https://github.com/netlify/context-and-tools/compare/v1.9.1...v1.9.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **context:** sync skills from netlify/docs ([#181](https://github.com/netlify/context-and-tools/issues/181)) ([784a464](https://github.com/netlify/context-and-tools/commit/784a464fd70c60fddc52154eadd30455eef27e9c))
+* **context:** sync skills from netlify/docs ([#184](https://github.com/netlify/context-and-tools/issues/184)) ([cd925c5](https://github.com/netlify/context-and-tools/commit/cd925c5f126828de561e5066dfa871802bcc3b39))
+
 ## [1.9.1](https://github.com/netlify/context-and-tools/compare/v1.9.0...v1.9.1) (2026-11-24)
 
 

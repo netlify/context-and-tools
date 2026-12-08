@@ -4,6 +4,13 @@ All notable changes to this project are documented here. From v0.8.0 onward this
 file is maintained automatically by [release-please](https://github.com/googleapis/release-please).
 Versions v0.1.0–v0.8.0 were backfilled from the project's history.
 
+## [1.10.0](https://github.com/netlify/context-and-tools/compare/v1.9.2...v1.10.0) (2026-12-08)
+
+
+### Features
+
+* add logo and MCP server to the Cursor manifest ([#183](https://github.com/netlify/context-and-tools/issues/183)) ([c309949](https://github.com/netlify/context-and-tools/commit/c309949e4178a6de0c5746d45f55be710fbdbbf6))
+
 ## [1.9.2](https://github.com/netlify/context-and-tools/compare/v1.9.1...v1.9.2) (2026-12-07)
 
 

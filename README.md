@@ -132,7 +132,7 @@ Install from the [Cursor plugin marketplace](https://cursor.com/marketplace):
 
 Or install via the command palette: `Cmd+Shift+P` → **Plugins: Install Plugin** → search **netlify-skills**.
 
-This installs 21 `.mdc` rule files covering all Netlify platform primitives. A router rule (`netlify-skills-router.mdc`) is always active and directs the agent to the right skill for the task.
+This installs `.mdc` rule files covering all Netlify platform primitives, plus the [Netlify MCP server](#netlify-mcp-server). A router rule (`netlify-skills-router.mdc`) is always active and directs the agent to the right skill for the task.
 
 <details>
 <summary>Manual installation (without the plugin marketplace)</summary>
@@ -168,9 +168,9 @@ agy plugin install ./context-and-tools
 
 #### Netlify MCP server
 
-The Claude Code, VS Code, Antigravity, and Grok Build plugins (and the Gemini CLI extension) also register the [official Netlify MCP server](https://docs.netlify.com/build/build-with-ai/netlify-mcp-server/), giving the agent tools to create and manage Netlify projects, deploys, and environment variables — not just the reference skills.
+The Claude Code, Cursor, VS Code, Antigravity, and Grok Build plugins (and the Gemini CLI extension) also register the [official Netlify MCP server](https://docs.netlify.com/build/build-with-ai/netlify-mcp-server/), giving the agent tools to create and manage Netlify projects, deploys, and environment variables — not just the reference skills.
 
-It connects to Netlify's hosted server over HTTP (`https://mcp.netlify.com/mcp`) and authorizes via OAuth on first use — no token or local install required. The rules-based integrations (Cursor, Codex, Copilot) don't bundle the MCP server — add it to those clients manually using the [Netlify MCP docs](https://docs.netlify.com/build/build-with-ai/netlify-mcp-server/).
+It connects to Netlify's hosted server over HTTP (`https://mcp.netlify.com/mcp`) and authorizes via OAuth on first use — no token or local install required. The Codex and Copilot integrations, and the manual Cursor install that copies rule files, don't bundle the MCP server — add it to those clients manually using the [Netlify MCP docs](https://docs.netlify.com/build/build-with-ai/netlify-mcp-server/).
 
 If you added the Netlify MCP server before it moved to `mcp.netlify.com`, remove it and add it again: the old host does not redirect to the new one.
 

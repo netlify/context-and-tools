@@ -212,7 +212,7 @@ netlify deploy --prod --open   # required: activates the gateway
 ## Billing, limits, constraints
 
 - **Plans:** Credit-based plans only (Free, Personal, Pro). Enterprise: contact your Account Manager. Legacy plans must switch first. Enabled by default unless you disabled AI Features or set your own provider keys.
-- **Cost:** tokens → USD (provider-published rates) → credits. **$1 USD = 180 credits.**
+- **Cost:** tokens → USD (provider-published rates) → credits. **$1 USD = 180 credits.** Details: https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/pricing-for-ai-features
 - **Rate limits** (per minute, per team, across all projects): Free 90, Personal 450, Pro 1,800, Enterprise 9,000 credits.
 - **Context window:** input limited to 200k tokens.
 - **Prompt caching:** Anthropic — only the default 5-min ephemeral cache; OpenAI — per-account `prompt_cache_key` set for you; Gemini — explicit context caching unsupported.
@@ -221,9 +221,9 @@ netlify deploy --prod --open   # required: activates the gateway
 - **OpenRouter ZDR only:** Netlify routes only to providers with a Zero Data Retention policy. A model listed in the OpenRouter directory but with no ZDR-guaranteeing host is not served — take model IDs from the overview page's table, not the directory. The directory (https://openrouter.ai/models?zdr=true) is only for additional model details.
 - **Privacy:** The gateway does not store prompts or model outputs.
 
-**Cost controls:** Set up rate-limiting rules on AI-calling Functions/Edge Functions to prevent visitor abuse and runaway cost: https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/ — and configure auto-recharge or credit packs: https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/configure-auto-recharge/ · https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/buy-credit-packs/
+**Cost controls:** Set up rate-limiting rules on AI-calling Functions/Edge Functions to prevent visitor abuse and runaway cost: https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/ — and configure auto-recharge or credit packs: https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/configure-auto-recharge/ · https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/buy-credit-packs/
 
-Monitor usage: https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/monitor-usage-for-credit-based-plans
+Monitor usage: https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/monitor-usage-for-credit-based-plans
 
 ## References
 

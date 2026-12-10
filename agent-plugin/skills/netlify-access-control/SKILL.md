@@ -25,10 +25,10 @@ Sessions are separate. The same provider (e.g. Google) can appear twice unrelate
 
 ## Decision guide (this skill's job)
 
-- Restrict entire site to your team, invite by email → **Private project** (Credit-based) or **Team login protection** (Password Protection).
+- Restrict entire site to your team, invite by email → **Private project** (Credit-based) or **Team login protection** (Password Protection). Sharing a private project: https://docs.netlify.com/manage/workspaces-and-account/manage-project-access/#share-a-private-project
 - Share with anyone holding one shared password → **Basic password protection** (Pro) or **Password** visibility (Credit-based Pro only). **Not available on Credit-based Free/Personal** — make the project **Private** instead.
 - Keep production public, protect previews only → scope **Previews only** / **Non-production deploys only**.
-- Require SSO to *view a site* → Organization/Team SSO with **Only SSO allowed (strict)**, then Password Protection with **Team login protection**.
+- Require SSO to *view a site* → Organization/Team SSO with **Only SSO allowed (strict)**, then Password Protection with **Team login protection**. SSO setup: https://docs.netlify.com/manage/workspaces-and-account/access-and-authentication/configure-organization-saml-sso/ · https://docs.netlify.com/manage/workspaces-and-account/access-and-authentication/configure-team-saml-sso/
 - Know *which team member* made a request → private project or team login protection, then read `context.user` in functions/edge functions (not documented for basic password protection).
 - Protect specific pages/sections with multiple passwords → **Basic authentication with custom HTTP headers** (formerly Selective password protection): https://docs.netlify.com/manage/security/secure-access-to-sites/basic-authentication-with-custom-http-headers/
 - Authenticate your own end users → **Netlify Identity** / **OAuth provider tokens** / **Role-based access control with JWT** → route to netlify-identity.

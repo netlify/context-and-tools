@@ -143,6 +143,8 @@ Netlify surfaces a **Why did it fail?** AI diagnosis above the deploy log — th
 
 Netlify only builds changes pushed to private repos from **recognized authors** (Owners, Developers, Git Contributors; Marketplace bots count). An unrecognized author's merge shows **Pending approval**; a Team Owner must associate them with a team account before the build starts. Build-hook deploys are exempt. This Deploy Request Policy is team-wide.
 
+**⚠ Git Contributor billing:** with auto-approval (Team settings > Access & security > Visitor access > Auto-approve deploys from non-team members), non-team authors are automatically added as Git Contributors — billed on Legacy Pro and other plans that charge for Git Contributors (Credit Pro is not charged). Select **Require approval** there to ensure the team isn't charged for any Git Contributor unless manually approved. See https://docs.netlify.com/manage/billing/billing-for-legacy-plans/billing-faq-for-legacy-plans#git-contributors-and-billing.
+
 ## Untrusted deploys policy (public repos, fork Deploy Previews)
 
 Per-project, public-repo projects only; separate from the team-wide policy above. Fork PR/MR Deploy Previews from unrecognized authors are **always** untrusted — they run unreviewed code, can read env vars, and can burn compute. Team members are trusted even from forks **only if** their Git provider account is connected to their Netlify user. Set at Project configuration > Developer settings > Continuous deployment > Untrusted deploys policy:

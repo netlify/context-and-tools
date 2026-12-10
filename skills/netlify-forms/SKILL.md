@@ -205,7 +205,7 @@ Configure in **Forms > Submission notifications** (https://app.netlify.com/proje
 
 **Email recipients** must be active team members or confirmed outside addresses:
 - An outside address stays **pending confirmation**. Nothing is sent until the owner clicks **Confirm** in the single confirmation email.
-- Confirmation is rolling out gradually. If unavailable, saving a non-team address fails validation. Invite the person to the team first.
+- Confirmation is rolling out gradually. If unavailable, saving a non-team address fails validation. Invite the person to the team first (https://docs.netlify.com/manage/workspaces-and-account/members/invite-members#add-new-team-members).
 
 **Subject line:**
 - Use a hidden `<input type="hidden" name="subject" value="…">`.

@@ -1,13 +1,18 @@
 ---
 name: netlify-server
-description: Build and deploy a long-lived Node.js backend on Netlify Server (Early Access) from netlify/server/index.ts. Use this skill whenever someone wants to run an existing Express, Fastify, Hono or Koa app on Netlify as it is, build open-connection features such as multiplayer games or collaborative editing over WebSockets or Server-Sent Events, serve requests that take longer than 60 seconds to return such as AI agents and data processing, run background work that needs longer than 15 minutes and can't be split into shorter steps, or keep a loaded model or large cache in memory between requests. Plain API endpoints, forms and database CRUD belong in Netlify Functions. It also covers waitUntil, startup and graceful shutdown hooks, load-aware health checks, edge caching, region/size/scale settings, local testing with netlify dev, server logs via netlify logs or log drains, and debugging a server that gets no requests, fails to start, drops database connections after a minute, or returns 429/500/501/502.
+description: Build and deploy a long-lived Node.js backend on Netlify Server (Early Access) from netlify/server/index.ts. Use it whenever someone wants to run an existing Express, Fastify, Hono or Koa app on Netlify as it is, build open-connection features such as multiplayer games or collaborative editing over WebSockets or Server-Sent Events, serve requests that take longer than 60 seconds to return such as AI agents and data processing, run background work that needs longer than 15 minutes and can't be split into shorter steps, or keep a loaded model or large cache in memory between requests. Plain API endpoints, forms and database CRUD belong in Netlify Functions. It also covers waitUntil, startup/shutdown hooks, load-aware health checks, edge caching, region/size/scale settings, credit pricing, local testing with netlify dev, server logs via netlify logs or log drains, and debugging a server that gets no requests, fails to start, drops database connections after a minute, or returns 429/500/501/502.
 ---
 
 # Netlify Server
 
-Early Access, so APIs may change. It is available on credit-based plans and on Enterprise plans with credits enabled. It requires **Node.js 24+** for both build and local dev, and **Netlify CLI 27.17.0+** for both local dev and deploys.
+Early Access (GA on January 7, 2027), so APIs may change. It is available on credit-based plans and on Enterprise plans with credits enabled. It requires **Node.js 24+** for both build and local dev, and **Netlify CLI 27.17.0+** for both local dev and deploys.
 
-It is free during Early Access and intended for evaluation, experimentation, and low-volume production use. At GA it will bill credits for reserved memory (GB-hours) and active CPU (vCPU-hours). **Every request the server handles already counts toward the web requests meter.**
+During Early Access it is intended for evaluation, experimentation, and low-volume production use. It is billed in credits at **3 credits per GB-hour of reserved memory**: `small` 3, `medium` 6, `large` 12 credits per hour per instance. Accounts created before December 16, 2026 are free until January 7, 2027; accounts created on or after December 16, 2026 are charged for all usage. **Every request the server handles also counts toward the web requests meter.**
+
+> ⚠️ **Billing is on reserved memory, not memory used**, from when an instance is ready until it stops.
+> - The 5 idle minutes before scale to zero are billed. Open WS/SSE connections and pending `waitUntil` work keep an instance (and its billing) running.
+> - Usage adds up across instances, Deploy Previews, branch deploys, and the brief overlap during production deploys.
+> - One short request on `small` ≈ 0.25 credits; `small` running 2 h/day ≈ 180 credits/month. Free plan is never charged; projects pause when credits run out.
 
 ## Reach for this / avoid this
 
@@ -71,7 +76,7 @@ Create shared resources such as a DB pool at top level so they are reused across
 ## Examples
 
 ```js
-// netlify/server/index.mjs — Express, self-started
+// netlify/server/index.mjs — Express, self-started (Fastify: await app.listen({ port: Number(process.env.PORT) }))
 import express from "express";
 import { getContext } from "@netlify/server";
 const app = express();
@@ -80,13 +85,6 @@ app.get("/api/hello", (req, res) => {
   res.json({ message: `Hello from ${geo.city ?? "somewhere"}` });
 });
 app.listen(process.env.PORT || 3000);
-```
-
-```js
-// Fastify
-const app = Fastify();
-app.get("/api/hello", async () => ({ message: `Hello from ${getContext().geo.city ?? "somewhere"}` }));
-await app.listen({ port: Number(process.env.PORT) || 3000 });
 ```
 
 ### Background work after responding
@@ -100,10 +98,7 @@ export default async (req: Request, context: Context) => {
 // In frameworks: const { waitUntil } = getContext();
 ```
 
-How `waitUntil` behaves:
-- It is not bound by the request duration limit.
-- Rejections are logged.
-- On replacement, background work gets up to 90 s. Persist critical work to Netlify Database or Netlify Blobs.
+`waitUntil` work is not bound by the request duration limit, and rejections are logged. On replacement it gets up to 90 s, so persist critical work to Netlify Database or Netlify Blobs.
 
 ### WebSockets (handler/Fetchable)
 
@@ -188,12 +183,7 @@ return Response.json(data, { headers: { "Netlify-CDN-Cache-Control": "public, ma
 // Express: res.set(...)  Hono: c.header(...)  Fastify: reply.header(...)
 ```
 
-Supported features:
-- `stale-while-revalidate`
-- Cache keys varied by query, header, language, country, or cookie
-- Invalidation by site or cache tag
-
-Each deploy invalidates the previous cache.
+Supports `stale-while-revalidate`, cache keys varied by query/header/language/country/cookie, and invalidation by site or cache tag. Each deploy invalidates the previous cache.
 
 ## Context (`context` arg or `getContext()`)
 
@@ -204,8 +194,6 @@ Each deploy invalidates the previous cache.
 - `site`: `id`, `name`, `url`. `account.id`. `server.region`.
 - `user`: `{ id, email, expiresAt }` on private projects or with team login protection, otherwise `undefined`.
 - `waitUntil(promise)`.
-
-Types: `Config`, `Context`, `HealthReport`, `HealthCheckHook`, `HealthCheckOptions`, `LifecycleHook`, `ShutdownHook`, `ShutdownContext`, `ServerRegion`, `ServerSize`, `UpgradeWebSocketOptions`, `WebSocketUpgrade`.
 
 ## Configuration
 
@@ -224,7 +212,7 @@ Set config with `export const config: Config` in the entry file (or `config` on 
 | `path` | One or more paths starting with `/`. Same syntax as [function paths](https://docs.netlify.com/build/functions/configuration/#routing). Default `/*` |
 | `excludedPath` | Paths handed back to the rest of the project, e.g. `["/legacy/*", "/status"]` |
 | `region` | `cmh` (US East Ohio, default) or `fra` (Frankfurt). Also settable in the UI under **Server → Region**, but a `netlify.toml` region overrides it. Changes apply on the next deploy |
-| `size` | `small` (1 GB, shared vCPU, 512 MB disk, 32 concurrent requests, default); `medium` (2 GB/1 vCPU/1 GB/64); `large` (4 GB/2 vCPU/2 GB/128). Free/Personal plans can use `small` only |
+| `size` | `small` (1 GB, shared vCPU, 512 MB disk, 32 concurrent requests, default); `medium` (2 GB/1 vCPU/1 GB/64); `large` (4 GB/2 vCPU/2 GB/128). Free/Personal plans can use `small` only. Larger sizes cost more per hour even if memory sits unused; move up when the **Memory** metric stays near the limit |
 | `scale` | `{ min, max }`. **`min` must be 0** in Early Access. `max` ≤ 3, or 1 on Free/Personal. Higher values fail the deploy |
 | `includedFiles` | Globs for files read at runtime. Entry-file globs are relative to the entry file and **replace** the toml list. Read them via `import.meta.dirname`, never `process.cwd()` |
 
@@ -234,12 +222,7 @@ Other settings:
 
 ## Routing
 
-Requests are handled in this order:
-1. Edge functions
-2. Redirects/rewrites
-3. Static files
-4. Functions
-5. The server, which owns its own 404s
+Requests are handled in this order: edge functions → redirects/rewrites → static files → functions → the server, which owns its own 404s.
 
 > ⚠️ **Server gets no requests?** Check these causes:
 > - An SPA catch-all `/* /index.html 200` swallows everything. Scope it to frontend paths.
@@ -252,7 +235,7 @@ Choosing between options:
 - Use a server only when the backend needs connections that stay open (e.g. WebSockets for multiplayer games or collaborative editing), has requests that run longer than [60 s](https://docs.netlify.com/build/functions/configuration/#default-values) and must return their result in the same request (send headers within 20 s, then stream the rest), depends on keeping things in memory between requests (e.g. a loaded model or a large cache), has background work that needs longer than [15 min](https://docs.netlify.com/build/functions/configuration/#default-values) and can't be split into shorter steps (server `waitUntil` work isn't bound by request duration, but still gets only 90 s when an instance is replaced), or is an existing Node.js server app run as is.
 - Use [functions](https://docs.netlify.com/build/functions/overview/) for everything else: API endpoints, forms, database reads and writes, webhooks, [scheduled jobs](https://docs.netlify.com/build/functions/scheduled-functions/), event handlers, and background work.
 - Use edge functions for logic close to visitors.
-- Functions are cheaper for rarely used backends, because instances idle for 5 min before stopping.
+- Functions are cheaper for rarely used backends, because instances idle (and bill) for 5 min before stopping.
 
 ## Instances and lifecycle
 
@@ -267,16 +250,7 @@ Scaling and limits:
 - **Scale to zero:** an instance stops after 5 min idle. Open requests, WS/SSE connections, and `waitUntil` work pause the timer; `setInterval` does not.
 - **Cold starts:** the first request waits for the entry file and start hooks. **That time counts toward the 20 s response timeout.** Lazy-init route-specific services and keep dependencies small.
 
-Shutdown sequence:
-1. New traffic stops.
-2. `SIGTERM` is sent.
-3. Your server stops accepting connections.
-4. Shutdown hooks start.
-5. In-flight work and connections get up to **90 s**.
-6. Hooks get up to **115 s** from their start (at least 25 s after work ends).
-7. Remaining connections are force-closed.
-
-Close sockets with code `1012` in `onShutdown` so clients move immediately.
+Shutdown: new traffic stops → `SIGTERM` → your server stops accepting connections → shutdown hooks start → in-flight work and connections get up to **90 s** → hooks get up to **115 s** from their start (at least 25 s after work ends) → remaining connections are force-closed. Close sockets with code `1012` in `onShutdown` so clients move immediately.
 
 **Deploys:**
 - A production deploy publishes only after its new server has started. If the server fails to start, the deploy isn't published and the old one keeps serving.
@@ -289,7 +263,6 @@ Close sockets with code `1012` in `onShutdown` so clients move immediately.
 |---|---|
 | Response timeout | **20 s to send status + headers, else 502. Cold-start time is included.** Stream the body, or respond and finish with `waitUntil` |
 | Request duration (incl. WS/SSE) | 30 min; 2 h on Pro, Business, and Enterprise |
-| Outbound connections | Closed after 60 s idle; keepalives don't count |
 | Instance lifetime | 8 h |
 | Instances | 3 (credit-based Pro/Enterprise); 1 (Free/Personal) |
 
@@ -307,13 +280,7 @@ Close sockets with code `1012` in `onShutdown` so clients move immediately.
 **Local dev:**
 - Run `netlify dev` (CLI 27.17.0+). The **Netlify Vite plugin doesn't run the server.**
 - The CLI restarts the server on changes inside `netlify/server/` only. Restart the CLI for changes elsewhere.
-- Local differences from production:
-  - Single instance.
-  - `path`/`excludedPath` ignored.
-  - No limits enforced.
-  - 5 s shutdown.
-  - No `SIGTERM` on Windows.
-  - No health hooks.
+- Local differences: single instance, `path`/`excludedPath` ignored, no limits enforced, 5 s shutdown, no `SIGTERM` on Windows, no health hooks.
 - For E2E tests, use `@netlify/dev`: `new NetlifyDev({ projectRoot, server: { enabled: true } })`, then `start()` / `stop()`.
 
 **Monitoring and logs:**
@@ -322,6 +289,7 @@ Close sockets with code `1012` in `onShutdown` so clients move immediately.
   - **Instances table:** state, start reason, and failed-start warnings.
   - **Requests view:** cold start, queue wait, and **Open in Observability**.
   - **Logs view.**
+- Team-wide Server credit usage is on the **Usage & billing** page.
 - Per-request views are also in [observability](https://docs.netlify.com/manage/monitoring/observability/overview/).
 - Use `console.*` inside a request to attach the `requestId`. Direct `process.stdout` writes aren't linked to requests.
 
@@ -338,7 +306,7 @@ netlify logs --source server --follow       # stream lines as written
 - For [log drains](https://docs.netlify.com/manage/monitoring/log-drains/#configure-a-log-drain), select **Server logs** as a log type.
 
 <!-- Gaps: instance cap, medium/large size availability, and scale.max default for Business plans are not documented. -->
-<!-- Exact per-instance WebSocket limit, netlify.toml spelling of excludedPath/includedFiles, and GA credit rates are unstated. -->
+<!-- Exact per-instance WebSocket limit, netlify.toml spelling of excludedPath/includedFiles, and whether shutdown time is billed are unstated. -->
 
 <!-- system: agent-context/server/system.md — human-owned, merged by ctx-gen; edit system.md, not this section -->
 # Netlify house rules (server)

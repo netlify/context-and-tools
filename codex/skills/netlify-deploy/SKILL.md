@@ -29,7 +29,7 @@ A deploy is a versioned, **atomic** snapshot: Netlify uploads only changed files
 - **API** — create deploys via file digest or ZIP (one-off manual).
 - **Deploy to Netlify button** — one-click from a public template repo.
 - **Build hooks** — unique URLs that trigger builds. (Deploys from build hooks are treated as trusted and bypass the deploy request policy.)
-- **AI agents** — Agent Runners (Claude Code, OpenAI Codex, Google Antigravity, Meta Muse) from the dashboard; every file-changing run auto-generates a Deploy Preview at `agent-<runID>--<site>.netlify.app`. The inline preview shown next to the prompt is the same Deploy Preview available at that URL.
+- **AI agents** — Agent Runners (Claude Code, OpenAI Codex, Google Antigravity, Meta Muse, xAI Grok Build) from the dashboard; every file-changing run auto-generates a Deploy Preview at `agent-<runID>--<site>.netlify.app`. The inline preview shown next to the prompt is the same Deploy Preview available at that URL.
 - **Zapier / n8n** — automation integrations.
 
 Not sure which path? The Deploy Navigator gives personalized recommendations: https://docs.netlify.com/start/choose-your-path#deploy-navigator (also embedded on the create-deploys page as "Not sure where to start?").
@@ -68,7 +68,7 @@ See `references/netlify-toml.md` for the full context precedence rules and `refe
 
 ## Deploy Previews & branch deploys
 
-- **Deploy Previews** auto-build for PRs/MRs (GitHub, GitLab, Bitbucket, Azure DevOps, Cursor Origin) and agent runs. The base branch must be a production branch or a branch-deploy-enabled branch. URL: `deploy-preview-<num>--<site>.netlify.app`. While the first deploy is pending the URL returns `Not Found`. Fork Deploy Previews from authors outside your team are governed by the project's untrusted deploys policy (below).
+- **Deploy Previews** auto-build for PRs/MRs (GitHub, GitLab, Bitbucket, Azure DevOps, Grok Origin), for every Change in a connected Entire repository, and for agent runs. For PRs/MRs, the base branch must be a production branch or a branch-deploy-enabled branch. URL: `deploy-preview-<num>--<site>.netlify.app`. While the first deploy is pending the URL returns `Not Found`. Fork Deploy Previews from authors outside your team are governed by the project's untrusted deploys policy (below).
 - **Branch deploys** require setup: Project configuration > Developer settings > Continuous deployment > Branches and deploy contexts > Configure. Enable specific branches (prefix wildcard `features/*` supported) or **All** new branches. URL: `<branch>--<site>.netlify.app`. A branch deploy persists as long as the branch exists. Build settings/env vars: `[context.branch-deploy]` for all branches, `[context.<branch>]` for one.
 - A branch-deploy branch with an open PR yields **both** a Deploy Preview and a branch deploy.
 - **Entry path:** put `@netlify /some/path` in the PR/MR description, then push a new commit to regenerate. Once set in the PR, you can't change it in the Netlify Drawer.
@@ -167,7 +167,7 @@ Not settable for GitHub Enterprise Server / GitLab self-managed repos (treated a
 See `references/cli-commands.md` for the full CLI surface and flags.
 
 <!-- Retention period for failed/canceled deploys is stated inconsistently in sources (30/90 days vs 6 months); used the 30/90-day figure. -->
-<!-- Sources don't state noindex behavior for unpublished production deploys or permalinks. -->
+<!-- Sources don't state noindex behavior for unpublished production deploys or permalinks, nor the URL format/base-branch rules for Entire Change Deploy Previews. -->
 <!-- Deploy request status labels differ across pages (Pending review/Accepted vs pending/approved vs Pending approval); unclear if identical states. -->
 
 <!-- system: agent-context/deploy/system.md — human-owned, merged by ctx-gen; edit system.md, not this section -->

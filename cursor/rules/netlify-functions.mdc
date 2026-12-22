@@ -1,5 +1,5 @@
 ---
-description: Write, configure, and deploy Netlify serverless functions in TypeScript, JavaScript, or Go. Use this when adding an API endpoint or backend route, adding a contact form handler, wiring auth or Identity signup/login hooks, identifying which Netlify user is calling a private or team-login-protected app, building streaming or AI-proxy responses, scheduling cron jobs, running long background jobs (batch processing/scraping), reacting to deploy or form events, setting up rate limiting or region/memory config, or reading environment variables and secrets inside a function. Covers file locations, the Request/Context/Response handler shape, path routing, config options, and local testing with netlify dev.
+description: Write, configure, and deploy Netlify serverless functions in TypeScript, JavaScript, or Go. Use this when adding an API endpoint or backend route, adding a contact form handler, wiring auth or Identity signup/login hooks, identifying which Netlify user is calling a private or team-login-protected app or asking public-site visitors to sign in with Netlify, building streaming or AI-proxy responses, scheduling cron jobs, running long background jobs (batch processing/scraping), reacting to deploy or form events, setting up rate limiting or region/memory config, or reading environment variables and secrets inside a function. Covers file locations, the Request/Context/Response handler shape, path routing, config options, and local testing with netlify dev.
 alwaysApply: false
 ---
 
@@ -42,7 +42,7 @@ const apiKey = Netlify.env.get("STRIPE_SECRET_KEY")
 
 Never hardcode secrets. For the variable to exist at runtime its scope must include **Functions**. Variables set in `netlify.toml` are NOT available to functions. Values are frozen per deploy — change them and redeploy to apply.
 
-**Response headers are set in code** on the returned `Response`. `[[headers]]` in `netlify.toml`, `_headers`, and redirect header rules apply ONLY to static CDN responses, not function responses. Do not add CORS headers unless explicitly requested.
+**Response headers are set in code** on the returned `Response`. `[[headers]]` in `netlify.toml`, `_headers`, and redirect header rules apply ONLY to static CDN responses, not function responses.
 
 ## Custom path routing
 
@@ -89,21 +89,21 @@ Second handler argument (or `getContext()` from `@netlify/functions` when out of
 - `context.ip` — client IP string.
 - `context.cookies` — `get(name)` / `set(options)` / `delete(name|options)`. Cross-subdomain cookies need a custom domain (`netlify.app` is on the Public Suffix List).
 - `context.site` — `id`, `name`, `url`. `context.deploy` — `context`, `id`, `published`, `skewProtectionToken`. `context.account.id`. `context.server.region`. `context.requestId`.
-- `context.user` — the Netlify user who logged in to a **private** or **team-login-protected** project: `id`, `email` (may be `undefined`), `expiresAt` (`Date`). See below.
+- `context.user` — the Netlify user who logged in to a **private** or **team-login-protected** project, or signed in via `redirectToSignIn()`: `id`, `email` (may be `undefined`), `expiresAt` (`Date`). See below.
 - `context.waitUntil(promise)` — run work after the response is sent (analytics, logs) without blocking. Billing/log duration counts until the promise settles. Available for functions deployed on/after 2025-03-20.
-
-⚠️ `context.geo`/`context.ip` are **mocked** under `netlify dev` — test with `netlify dev --geo=mock --country=DE`.
 
 ### Who is calling: `context.user`
 
-⚠️ `context.user` is often `undefined`: public projects, basic password protection, local `netlify dev`, and functions deployed before October 5, 2026 (redeploy to enable). Always handle it; key records on `id` (`email` may be `undefined`).
+⚠️ `context.user` is often `undefined`: visitors not logged in with Netlify (public projects with no sign-in requested, basic password protection), local `netlify dev` until you sign in on the local sign-in page `redirectToSignIn()` shows ([local development](https://docs.netlify.com/manage/security/secure-access-to-sites/sign-in-with-netlify/#local-development)), and functions deployed before October 5, 2026 (redeploy). Always handle it; key records on `id`.
+
+On a public project, return `redirectToSignIn()` to ask the visitor to sign in; afterwards `context.user` is set. Get its import and API from [Sign in with Netlify](https://docs.netlify.com/manage/security/secure-access-to-sites/sign-in-with-netlify/) — don't guess the package.
 
 ```ts title="netlify/functions/whoami.mts"
 import type { Config, Context } from "@netlify/functions"
 
 export default async (req: Request, context: Context) => {
   if (!context.user) {
-    // Public project, basic password protection, local CLI, or pre-2026-10-05 deploy.
+    // Not signed in with Netlify (see above). Public project or local CLI: return redirectToSignIn() instead.
     return Response.json({ user: null }, { status: 401 })
   }
   return Response.json({
@@ -131,19 +131,7 @@ Export `const config` (or the `config` property of a Fetchable module):
 
 ## Integrations
 
-```ts title="netlify/functions/users.mts"
-import type { Config } from "@netlify/functions"
-import { getDatabase } from "@netlify/database"
-
-const db = getDatabase()
-
-export default async (req: Request) => {
-  const users = await db.sql`SELECT id, email FROM users LIMIT 10`
-  return Response.json({ users })
-}
-
-export const config: Config = { path: "/users" }
-```
+Database: `import { getDatabase } from "@netlify/database"`; `const db = getDatabase()`; ``await db.sql`SELECT id, email FROM users LIMIT 10` ``.
 
 Blobs: `import { getStore } from "@netlify/blobs"`; `getStore("uploads").set(key, await req.blob())`.
 
@@ -189,7 +177,7 @@ Legacy `-background` filename suffix still works but prefer `config.background`.
 
 `config.schedule` with a cron expression, executed in **UTC**. The request body is JSON with `next_run` (ISO-8601). Inline config is TS/JS only — Go must use `netlify.toml`.
 
-Always compute the UTC time for the target local hour. E.g. 9 AM ET → `"0 13 * * *"` UTC (note this shifts by an hour across DST; pick the UTC offset you need). Prefer explicit cron over `@daily`/`@hourly` shortcuts, which can't target a specific local hour.
+Use explicit cron with the UTC conversion: 9 AM ET → `"0 13 * * *"` UTC (shifts an hour across DST).
 
 ```ts title="netlify/functions/daily-digest.mts"
 import type { Config } from "@netlify/functions"
@@ -232,15 +220,7 @@ export default {
 
 **Deploy events** (`event.deploy`, `event.site`; return `void`): `deployBuilding`, `deploySucceeded`, `deployFailed`, `deployDeleted`, `deployLocked`, `deployUnlocked`.
 
-**Identity events** (`event.user`, only `id` guaranteed):
-
-| Handler | Can deny? | Can mutate? |
-|---|---|---|
-| `userValidate` | Yes | Yes |
-| `userSignup` | Yes | Yes |
-| `userLogin` | Yes | Yes |
-| `userModified` | Yes | Yes |
-| `userDeleted` | No | No |
+**Identity events** (`event.user`, only `id` guaranteed): `userValidate`, `userSignup`, `userLogin`, `userModified` can deny and mutate; `userDeleted` is notification-only.
 
 - Deny: call `event.deny()` inside the handler → end user gets `401`. First function to deny aborts the chain.
 - Mutate: return `{ user: {...} }` to persist changes; return `undefined` to pass through.
@@ -304,19 +284,9 @@ Runtime follows the build's Node.js version (fallback: Node.js 24). Override by 
 
 ## Legacy / Go (avoid unless needed)
 
-Go must use the [Lambda-compatible API](https://docs.netlify.com/build/functions/lambda-compatibility/?fn-language=go); Go routing/region/memory are set in `netlify.toml`. For migrating Lambda-style JS/TS, `@netlify/aws-lambda-compat` wraps an AWS handler:
+Go must use the [Lambda-compatible API](https://docs.netlify.com/build/functions/lambda-compatibility/?fn-language=go); Go routing/region/memory are set in `netlify.toml`. For migrating Lambda-style JS/TS, wrap the AWS handler: `export default withLambda(async (event: HandlerEvent, context: HandlerContext): Promise<HandlerResponse> => ({ statusCode: 200, body: "ok" }))`, importing `withLambda` and the types from `@netlify/aws-lambda-compat`.
 
-```ts
-import { withLambda } from "@netlify/aws-lambda-compat"
-import type { HandlerContext, HandlerEvent, HandlerResponse } from "@netlify/aws-lambda-compat"
-
-export default withLambda(async (event: HandlerEvent, context: HandlerContext): Promise<HandlerResponse> => {
-  const name = event.queryStringParameters?.name ?? "World"
-  return { statusCode: 200, headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) }
-})
-```
-
-<!-- Gap: docs only show the .js/.ts same-name precedence; unstated for .mjs/.mts, .cjs/.cts, or subdirectory functions. -->
+<!-- Gaps: same-name precedence documented only for .js/.ts; redirectToSignIn() package, parameters, availability, and whether local CLI sets context.user on private/team-login projects without it are not documented here. -->
 
 <!-- system: agent-context/functions/system.md — human-owned, merged by ctx-gen; edit system.md, not this section -->
 # Netlify house rules (functions)

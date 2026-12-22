@@ -1,6 +1,6 @@
 ---
 name: netlify-access-control
-description: 'Picks the right Netlify site-protection layer and disambiguates the three unrelated "auth" concepts users conflate — app-user login (Netlify Identity), site-load gating (Password Protection / project visibility), and dashboard SAML SSO. Use it when asked to password-protect a site or Deploy Preview, make a project private/public, restrict a site to your team, require SSO to view a site, set up company-wide or internal-app SSO, invite users to a private project, or know which team member made a request to a private site. Also use it for SSO-session symptoms on protected sites: "logged out mid-session", 401s after about an hour, or token expiry/refresh questions. Not for wiring auth code — route app-login setup to netlify-identity.'
+description: 'Picks the right Netlify site-protection layer and disambiguates the three unrelated "auth" concepts users conflate — app-user login (Netlify Identity), site-load gating (Password Protection / project visibility), and dashboard SAML SSO. Use it when asked to password-protect a site or Deploy Preview, make a project private/public, restrict a site to your team, lock an admin area or internal dashboard on a public site to team members with Sign in with Netlify or redirectToSignIn, require SSO to view a site, set up company-wide or internal-app SSO, invite users to a private project, or know which team member made a request to a private site. Also use it for SSO-session symptoms on protected sites: "logged out mid-session", 401s after about an hour, or token expiry/refresh questions. Not for wiring auth code for your own end users — route app-login setup to netlify-identity.'
 ---
 
 # Netlify access control — pick the protection layer
@@ -17,7 +17,7 @@ Users constantly conflate these. Identify which one is meant before recommending
 
 Sessions are separate. The same provider (e.g. Google) can appear twice unrelated — Identity OAuth for app users vs. SAML IdP for team members.
 
-**Double-login footgun:** a Password-Protection/team-login perimeter session and an Identity app session have **no bridge** — no shared cookie, no header forwarding, no JWT exchange. Don't try to wire them together. For the combined layered pattern and its tradeoffs, see `references/two-layer-pattern.md`. The Netlify login itself *does* reach app code: on a private project or with team login protection, functions and edge functions receive the signed-in Netlify user as **`context.user`** — if every app user can pass that login, it is the app's identity and no second login is needed.
+**Double-login footgun:** a Password-Protection/team-login perimeter session and an Identity app session have **no bridge** — no shared cookie, no header forwarding, no JWT exchange. Don't try to wire them together. For the combined layered pattern and its tradeoffs, see `references/two-layer-pattern.md`. The Netlify login itself *does* reach app code: on a private project or with team login protection, functions, edge functions, and Netlify Server receive the signed-in Netlify user as **`context.user`** — if every app user can pass that login, it is the app's identity and no second login is needed.
 
 **Want an internal app with a single sign-in (no double login)?** First ask who uses it:
 - **They can pass the project's Netlify login** → **Private project** (Credit-based plans; Pro for anyone beyond the Team Owner) or **team login protection** (Enterprise), and use `context.user` in functions for per-person behavior.
@@ -26,12 +26,13 @@ Sessions are separate. The same provider (e.g. Google) can appear twice unrelate
 ## Decision guide (this skill's job)
 
 - Restrict entire site to your team, invite by email → **Private project** (Credit-based) or **Team login protection** (Password Protection). Sharing a private project: https://docs.netlify.com/manage/workspaces-and-account/manage-project-access/#share-a-private-project
+- Keep the site public but lock some pages (admin area, internal dashboard) to your Netlify team → **Sign in with Netlify** (`redirectToSignIn()` from `@netlify/access`) — see below.
 - Share with anyone holding one shared password → **Basic password protection** (Pro) or **Password** visibility (Credit-based Pro only). **Not available on Credit-based Free/Personal** — make the project **Private** instead.
 - Keep production public, protect previews only → scope **Previews only** / **Non-production deploys only**.
 - Require SSO to *view a site* → Organization/Team SSO with **Only SSO allowed (strict)**, then Password Protection with **Team login protection**. SSO setup: https://docs.netlify.com/manage/workspaces-and-account/access-and-authentication/configure-organization-saml-sso/ · https://docs.netlify.com/manage/workspaces-and-account/access-and-authentication/configure-team-saml-sso/
-- Know *which team member* made a request → private project or team login protection, then read `context.user` in functions/edge functions (not documented for basic password protection).
+- Know *which team member* made a request → private project, team login protection, or Sign in with Netlify, then read `context.user` (not documented for basic password protection).
 - Protect specific pages/sections with multiple passwords → **Basic authentication with custom HTTP headers** (formerly Selective password protection): https://docs.netlify.com/manage/security/secure-access-to-sites/basic-authentication-with-custom-http-headers/
-- Authenticate your own end users → **Netlify Identity** / **OAuth provider tokens** / **Role-based access control with JWT** → route to netlify-identity.
+- Authenticate your own end users (people outside your Netlify team) → **Netlify Identity** / **OAuth provider tokens** / **Role-based access control with JWT** → route to netlify-identity.
 - Block malicious/automated traffic or AI crawlers → **Advanced Web Security** (WAF / Firewall Traffic Rules / rate limiting) or **User Agent Blocker** extension: https://docs.netlify.com/build/build-with-ai/block-ai-crawlers/
 
 ## Key distinction: Private vs Password
@@ -42,7 +43,39 @@ Sessions are separate. The same provider (e.g. Google) can appear twice unrelate
 
 ## Identify the visitor: `context.user`
 
-With **team login protection** or on a **private project**, functions and edge functions get the signed-in Netlify user as `context.user`. Don't guess its fields — see https://docs.netlify.com/build/functions/api/#user and https://docs.netlify.com/build/edge-functions/api/#user.
+With **team login protection** or on a **private project**, functions, edge functions, and Netlify Server get the signed-in Netlify user as `context.user` (always set there). In Netlify Server read it with `const { user } = getContext();` from `@netlify/server`. Only `user.email` is shown in sources — don't guess other fields; see https://docs.netlify.com/build/functions/api/#user, https://docs.netlify.com/build/edge-functions/api/#user, and https://docs.netlify.com/build/server/api/#user.
+
+## Team-only pages on a public site: Sign in with Netlify
+
+`npm install @netlify/access`, then return `redirectToSignIn()` when `context.user` is `undefined`:
+
+```ts
+// netlify/functions/dashboard.ts  (edge: netlify/edge-functions/admin.ts, types from @netlify/edge-functions)
+import { redirectToSignIn } from "@netlify/access";
+import type { Config, Context } from "@netlify/functions";
+
+export default async (req: Request, context: Context) => {
+  if (!context.user) {
+    return redirectToSignIn(); // or redirectToSignIn({ redirectPath: "/dashboard/welcome" })
+  }
+  return new Response(`Hello, ${context.user.email}`, {
+    headers: { "Cache-Control": "private" },
+  });
+};
+
+export const config: Config = { path: "/dashboard" };
+```
+
+Netlify Server (Express): `const { user } = getContext();` then `return redirectToSignIn(res)` / `redirectToSignIn(res, { redirectPath })` — pass `res` for Node.js-response frameworks; handlers returning a `Response` call it without one.
+
+- ⚠️ **Caching leaks team-only pages.** A cached response skips your code and goes to every visitor. Send `Cache-Control: private` on every response that depends on sign-in — including pages that don't display the user.
+- ⚠️ **Never return `redirectToSignIn()` for a signed-in user** → `403`. To limit a page to some team members, check `context.user` and return your own response.
+- `redirectPath` must start with `/` (query string OK); a full URL or `//` path throws `TypeError`.
+- Sign-in lasts **1 hour**, then `context.user` is `undefined` again. Search crawlers get `401`.
+- Local dev (Netlify CLI / Vite plugin) shows a local sign-in page where you choose the `context.user` details — no identity or team check.
+- Only Netlify team members can sign in; for outsiders route to netlify-identity. To protect the whole site, use Private / team login instead.
+
+Docs: https://docs.netlify.com/manage/security/secure-access-to-sites/sign-in-with-netlify/
 
 ## SSO-session symptom: 401s after ~1 hour
 
@@ -86,9 +119,9 @@ if (!Number.isNaN(secondsLeft) && secondsLeft < 60) {
 
 Reference: https://docs.netlify.com/manage/security/secure-access-to-sites/overview/ · https://docs.netlify.com/manage/security/secure-access-to-sites/password-protection/ · https://docs.netlify.com/manage/security/secure-access-to-sites/project-visibility/
 
-<!-- Advanced Web Security (WAF, Firewall Traffic Rules, rate limiting) specifics — limits, config keys, plan gating — not in source; referenced by URL only. -->
-<!-- Exact per-tier matrix of basic vs team-login options (incl. Previews-only scope on Credit-based plans) is only partially stated in sources. -->
-<!-- context.user field shape lives on functions/edge-functions API pages outside sources; behavior under basic password protection unstated. -->
+<!-- Advanced Web Security specifics (limits, config keys, plan gating) and the full per-tier basic/team-login matrix (incl. Previews-only on Credit-based) are not in sources. -->
+<!-- context.user fields beyond email live outside sources; behavior under basic password protection unstated. -->
+<!-- Sign in with Netlify: plan gating and which roles count as team members for sign-in are not stated. -->
 
 <!-- system: agent-context/access-control/system.md — human-owned, merged by ctx-gen; edit system.md, not this section -->
 # Netlify house rules (access-control)

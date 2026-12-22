@@ -5,7 +5,7 @@ alwaysApply: false
 
 # Netlify Database
 
-Managed Postgres built into Netlify. Netlify provisions the database, applies migrations on deploy, and creates a database branch for every deploy preview and agent run.
+Managed Postgres built into Netlify. Netlify provisions the database, applies migrations on deploy, and creates a database branch for every Git branch with deploy previews and for every agent run.
 
 ## Use this, not that
 
@@ -32,14 +32,14 @@ Netlify Database reads `NETLIFY_DB_URL`. It does **not** read `NETLIFY_DATABASE_
 ```bash
 npm install @netlify/database                              # required: its presence triggers provisioning
 npm install drizzle-orm@beta && npm install -D drizzle-kit@beta   # Drizzle: @beta is mandatory
-npm install -g netlify-cli                                  # CLI 26.0.0+, Node 20.12.2+
+npm install -g netlify-cli                                  # CLI 26.0.0+, Node 22.13.0+
 ```
 
 Or run `netlify database init --yes`. It is non-interactive: it installs packages, scaffolds a starter migration, and verifies connectivity.
 
 > ⚠️ **No `@netlify/database` installed means no database.** Automatic provisioning only happens when the package is in the project. Without it, nothing is provisioned on deploy.
 
-> ⚠️ **Costs credits.** Netlify Database is available on Credit-based plans only. An active database consumes credits for compute and bandwidth. Storage is currently free. Every active deploy preview uses one branch toward the plan's branch limit.
+> ⚠️ **Costs credits.** Netlify Database is available on Credit-based plans only. An active database consumes credits for compute and bandwidth. Storage is currently free. Each Git branch with deploy previews or branch deploys uses one branch toward the plan's branch limit. When the team runs out of credits the database is disabled (re-enabled automatically once credits are added). On Free and Personal plans, hitting a usage limit (compute, data written, bandwidth, storage) makes the database stop accepting connections.
 
 ## File layout
 
@@ -54,7 +54,7 @@ db/schema.ts, db/index.ts             # Drizzle schema and client
 
 Migration name format is `<number>_<slug>`:
 - The slug may contain only `[a-z0-9_-]`.
-- Migrations are sorted **lexicographically**. Use timestamp prefixes.
+- Migrations are sorted **lexicographically**. Use UTC `YYYYMMDDHHMMSS` timestamp prefixes.
 - A migration's name is its filename minus the extension.
 
 ## Function example
@@ -128,7 +128,7 @@ After changing the schema:
 
 | Call | Returns |
 |---|---|
-| `getDatabase(options?)` | Client with `sql` and `pool`. Options: `connectionString`, `debug`. Picks the right connector per runtime. |
+| `getDatabase(options?)` | Client with `sql` and `pool`. Only option: `connectionString`. Picks the right connector per runtime. |
 | `getConnectionString()` | Postgres URL for the current branch (production or preview), for your own driver. |
 | `process.env.NETLIFY_DB_URL` | Same URL, available in builds, functions, edge functions, and agent runners. |
 
@@ -187,11 +187,14 @@ const sql = postgres(process.env.NETLIFY_DB_URL);
 
 - **Deploy preview:** migrations apply on each new deploy, before the deploy becomes available. A failed migration fails the deploy.
 - **Production:** migrations apply immediately before publish, and a failure **blocks publishing**. With auto-publish off, migrations apply when you manually publish.
+- **All-or-nothing:** on deploy, all pending migrations run in a single transaction. If one fails, none are applied.
 - **Local:** migrations are never automatic. Run `netlify database migrations apply`.
 - **Data changes** (backfills, fixes, seeds for production) also ship as migration files containing DML.
 
-> ⚠️ **Never edit, rename, or delete an applied migration.** Checksums are tracked, and the next deploy fails with `has been modified after being applied` or `has been removed after being applied`. To fix:
-> - Restore the original file with `git checkout` or `netlify database migrations pull`.
+> ⚠️ **No `COMMIT` or `ROLLBACK` in migration files.** `COMMIT` ends the deploy transaction early, so earlier migrations stay applied even if a later one fails. `ROLLBACK` makes the migration fail.
+
+> ⚠️ **Never edit, rename, or delete an applied migration.** Checksums are tracked, and the next deploy fails with `has been modified after being applied` or `has been removed after being applied`. Local `migrations apply` silently skips edited applied migrations, so this only surfaces on deploy. Deploys stay blocked until the file matches; only Netlify support can accept a changed version. To fix:
+> - Restore the original file with `git checkout`, or `netlify database migrations pull` (⚠️ it deletes the whole local migrations directory first — save unpushed migrations).
 > - Write a new corrective migration instead.
 
 > ⚠️ **Out-of-order prefixes fail.** A new migration must sort after every applied one. Generate names with `netlify database migrations new -d "<purpose>"`, which creates `<prefix>_<slug>/migration.sql`.
@@ -210,8 +213,10 @@ const sql = postgres(process.env.NETLIFY_DB_URL);
 
 ## Branches and previews
 
-- Only production deploys reach the production database.
-- Each deploy preview, and each agent run, gets its own branch. A preview branch is forked from production data, so **it may contain real user data and PII**.
+- Only production deploys reach the production database. Its branch is always named `production`.
+- Database branches are keyed by **Git branch name**: all deploys from one Git branch share one database branch, forked from production data when first created, so **it may contain real user data and PII**.
+- Later pushes to the same Git branch reuse that database branch with its data intact. For a clean slate, push to a new Git branch.
+- Each agent run gets its own branch.
 - The production branch cannot be reset.
 - Production rollback means reverting the deploy. Restoring a snapshot overwrites data and is not a routine rollback.
 - Locally there are no branches: there is one local database.
@@ -223,7 +228,7 @@ netlify dev                      # starts a local Postgres with the dev server
 netlify database migrations apply [--to <name>]
 netlify database status [--json]
 netlify database connect --query "SELECT * FROM users LIMIT 10" --json
-netlify database reset           # wipes the LOCAL db only
+netlify database reset [--force] # wipes the LOCAL db only
 netlify database migrations reset   # deletes local migration files not yet applied
 psql "$(netlify database connect --json | jq -r .connection_string)"
 ```
@@ -255,13 +260,13 @@ Local limitations:
 | Command | Purpose |
 |---|---|
 | `init [-y]` | Set up the database in a project |
-| `status [-b <branch>] [--show-credentials] [--json]` | Enabled state, package presence, connection string, applied/pending migrations |
+| `status [-b <branch>] [--show-credentials] [--json]` | Enabled state, package presence, connection string, applied/pending migrations. Branch is the Git branch name or `production` |
 | `migrations new -d <desc> [-s sequential\|timestamp]` | Create a correctly named migration |
 | `migrations apply [--to <name>]` | Apply pending migrations to the local database |
-| `migrations pull [-b [branch]] [--force]` | ⚠️ Overwrites local migration files with a remote branch's |
+| `migrations pull [-b [branch]] [--force]` | ⚠️ Deletes the local migrations directory, then writes a remote branch's (default `production`) |
 | `migrations reset [-b <branch>]` | Delete unapplied local migration files |
 | `connect [-q <sql>] [--json]` | Query the local database |
-| `reset` | Wipe the local database |
+| `reset [--force]` | Wipe the local database |
 
 Full flag details are in `references/cli-commands.md`.
 
@@ -272,10 +277,12 @@ Full flag details are in `references/cli-commands.md`.
 | `database not found` | Install `@netlify/database` and deploy, or run `netlify database init`. |
 | `added out of order` | Rename with a higher prefix. If it was never applied anywhere, `migrations reset`. |
 | `error running migrations: …` | Read the DB error in the deploy log. Reproduce locally with `migrations apply`, and fix on a preview before merging. |
-| `branch limit reached` | Too many active previews. Close stale PRs or upgrade the plan. |
+| `branch limit reached` | Each Git branch with previews or branch deploys counts as one branch. Close stale PRs or upgrade the plan. |
+| `database is disabled` | The team ran out of credits; it re-enables automatically once credits are added. |
+| Quota-exceeded on connect | Free/Personal plan usage limit reached. Upgrade or contact support. |
 | `database feature not available for this account` | The account needs a Credit-based plan. |
 | `compute customization requires a Pro or higher plan` | Free/Personal plans use default compute. |
-| `Access Denied` | Permission issue: only Team Owners delete databases, and only Owners and Developers view connection strings. |
+| `Access Denied` | Permission issue: only Team Owners delete databases, and only Owners and Developers view connection strings. Writable production credentials (`status --branch production --show-credentials`) need Team Owner; other roles get read-only. |
 
 ## Deeper guides
 
@@ -286,8 +293,8 @@ Full flag details are in `references/cli-commands.md`.
 - Reading old `@netlify/neon` code: `references/legacy-extension.md`
 - Product docs: https://docs.netlify.com/build/data-and-storage/netlify-database/
 
-<!-- Gaps: numeric branch/database plan limits, the permissions table, and auto-scale/sleep settings are not in the source.
-Preview-branch naming and lifetime (re-fork vs reuse on later pushes) is unclear. REST endpoints for branch reset/list are undocumented. -->
+<!-- Gaps: numeric branch/database/usage/snapshot limits, the permissions table, and auto-scale/sleep settings are not in the source.
+Agent-run branch naming under the Git-branch model is unstated. REST endpoints for branch reset/list and migration lookup are undocumented. -->
 
 <!-- system: agent-context/database/system.md — human-owned, merged by ctx-gen; edit system.md, not this section -->
 # Netlify house rules (database)

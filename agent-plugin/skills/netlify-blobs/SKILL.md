@@ -106,15 +106,19 @@ export default async (req: Request) => {
   const store = getStore("cache");
   const key = "my-key";
 
-  await store.set(key, await req.text(), {
-    metadata: { expiration: Date.now() + 3600_000 },
-  });
+  if (req.method === "POST") {
+    await store.set(key, await req.text(), {
+      metadata: { expiration: Date.now() + 60 * 60 * 1000 }, // one hour
+    });
+    return new Response("Blob saved");
+  }
 
-  const entry = await store.getWithMetadata(key);
+  // Strong read so a recent POST is always visible.
+  const entry = await store.getWithMetadata(key, { consistency: "strong" });
   if (entry === null) return new Response("Missing", { status: 404 });
 
-  const { expiration } = entry.metadata as { expiration?: number };
-  if (expiration && expiration > Date.now()) {
+  const { expiration } = entry.metadata;
+  if (typeof expiration === "number" && expiration > Date.now()) {
     return new Response(entry.data); // still fresh
   }
 

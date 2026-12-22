@@ -124,12 +124,12 @@ export default async (req: Request, context: Context) => {
 };
 ```
 
-### Netlify user gate (private / team-login-protected projects)
+### Netlify user gate
 ```ts
 import type { Config, Context } from "@netlify/edge-functions";
 
 export default async (req: Request, context: Context) => {
-  const user = context.user; // undefined: public project, password protection, netlify dev
+  const user = context.user; // undefined: not signed in with Netlify (incl. basic password protection, or netlify dev before local sign-in)
   if (!user) return new Response("Forbidden", { status: 403 });
   const allowed = (Netlify.env.get("ADMIN_USER_IDS") ?? "").split(",");
   if (!allowed.includes(user.id)) return new Response("Forbidden", { status: 403 });
@@ -137,6 +137,7 @@ export default async (req: Request, context: Context) => {
 };
 export const config: Config = { path: "/admin/*" };
 ```
+`context.user` is set on private or team-login-protected projects, or after a visitor signs in when your code asked them to. On a public project, return [`redirectToSignIn()`](https://docs.netlify.com/manage/security/secure-access-to-sites/sign-in-with-netlify) instead of the 403 to ask visitors to sign in with Netlify.
 
 ### Post-response work
 ```ts
@@ -171,7 +172,7 @@ export const config: Config = { path: "/hello" };
 | `ip` | client IP |
 | `next(options?)` / `next(request, options?)` | `Promise<Response>` from the next item in the chain |
 | `params` | URLPattern named groups from `path` (`/pets/:name` → `{ name }`). For the query string, use `request.url` |
-| `user` | `{ id, email?, expiresAt }` or `undefined`. It is a Netlify account, not Netlify Identity; for Identity, use `getUser()` from `@netlify/identity` |
+| `user` | `{ id, email?, expiresAt }`, or `undefined` if the visitor hasn't signed in with Netlify. It is a Netlify account, not Netlify Identity; for Identity, use `getUser()` from `@netlify/identity` |
 | `waitUntil(promise)` | runs after the response is sent |
 | `requestId`, `account.id`, `server.region` | — |
 | `site` | `{ id, name, url }` |
@@ -302,7 +303,7 @@ Fail closed for critical logic: use the default for internal auth, or a custom p
   - Changes apply on the next request.
   - Debug with `--edge-inspect` or `--edge-inspect-brk`.
   - Mock location with `--geo=mock` (San Francisco), or `--geo=mock --country=DE`.
-  - `context.user` is undefined locally.
+  - `context.user` is set only after you sign in on the local sign-in page that `redirectToSignIn()` shows ([local development](https://docs.netlify.com/manage/security/secure-access-to-sites/sign-in-with-netlify#local-development)); until then it is undefined.
 - Manual deploys require CLI **≥ 12.2.8**. Deploys are atomic, and Deploy Previews and rollbacks include edge functions.
 - Logs: in the Netlify UI, go to **Cloud compute > Edge functions** (`https://app.netlify.com/projects/{site_name}/edge-functions`).
   - For older deploys: **Deploys** → open the deploy → **Edge Functions**.
@@ -325,7 +326,7 @@ Docs: [API](https://docs.netlify.com/build/edge-functions/api.md) · [Declaratio
 
 <!-- Gaps: no legacy/deprecated handler form is documented; whether `method` works in netlify.toml is unstated. -->
 <!-- Undocumented: context.params with regex `pattern` declarations; monthly invocation limits per plan. -->
-<!-- Undocumented: whether Netlify uses Fetchable module members other than `fetch`. -->
+<!-- Undocumented: Fetchable module members other than `fetch`; `redirectToSignIn()` import/signature; local sign-in mechanics. -->
 
 <!-- system: agent-context/edge-functions/system.md — human-owned, merged by ctx-gen; edit system.md, not this section -->
 # Netlify house rules (edge-functions)
